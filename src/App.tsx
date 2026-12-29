@@ -1,14 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { ProfileGate } from './components/auth/ProfileGate';
 import { AppShell } from './components/layout/AppShell';
 import { NAV_ITEMS } from './config/navigation';
-import { auth, googleProvider } from './firebase';
+import { auth, mapFirebaseAuthError, signInWithGooglePopup } from './firebase';
 import { switchDatasetWorksheet } from './services/dataProcessing';
 import { profileDataset } from './services/dataProfiling';
 import { computeEmpiricalStatistics } from './services/statisticalAnalysis';
@@ -82,7 +77,9 @@ export default function App() {
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isSubmittingProfile, setIsSubmittingProfile] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuggestNewTab, setAuthSuggestNewTab] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const loadingProfileUidRef = useRef<string | null>(null);
 
   const [activeSection, setActiveSection] = useState<NavSectionId>(() =>
     readSectionFromHash(),
@@ -107,38 +104,51 @@ export default function App() {
     Record<string, GeminiBusinessInsightsResult>
   >({});
 
+  const loadProfileForUser = async (user: User) => {
+    if (loadingProfileUidRef.current === user.uid) return;
+    loadingProfileUidRef.current = user.uid;
+    setProfileLoading(true);
+    setProfileError(null);
+    try {
+      const profile = await getUserProfile(user.uid);
+      setUserProfile(profile);
+      if (profile) {
+        setSettings({
+          defaultDomainContext: profile.defaultDomainContext,
+          missingValueStrategy: profile.missingValueStrategy,
+          confidenceThreshold: profile.confidenceThreshold,
+          defaultExportFormat: profile.defaultExportFormat,
+          persistRecentSession: false,
+        });
+      }
+    } catch (err) {
+      let detail = 'Unable to load your saved profile right now.';
+      if (err instanceof Error) {
+        try {
+          const parsed = JSON.parse(err.message) as { error?: string };
+          if (parsed?.error) detail = parsed.error;
+        } catch {
+          detail = err.message;
+        }
+      }
+      setProfileError(`${detail} You can still switch accounts or retry.`);
+    } finally {
+      loadingProfileUidRef.current = null;
+      setProfileLoading(false);
+    }
+  };
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
       if (!user) {
+        loadingProfileUidRef.current = null;
         setUserProfile(null);
         setProfileLoading(false);
         return;
       }
-      setProfileLoading(true);
-      setProfileError(null);
-      void getUserProfile(user.uid)
-        .then((profile) => {
-          setUserProfile(profile);
-          if (profile) {
-            setSettings({
-              defaultDomainContext: profile.defaultDomainContext,
-              missingValueStrategy: profile.missingValueStrategy,
-              confidenceThreshold: profile.confidenceThreshold,
-              defaultExportFormat: profile.defaultExportFormat,
-              persistRecentSession: false,
-            });
-          }
-        })
-        .catch(() => {
-          setProfileError(
-            'Unable to load your saved profile right now. Please try again or switch accounts.',
-          );
-        })
-        .finally(() => {
-          setProfileLoading(false);
-        });
+      void loadProfileForUser(user);
     });
 
     return () => unsubscribe();
@@ -162,21 +172,19 @@ export default function App() {
 
   const handleGoogleSignIn = async () => {
     setAuthError(null);
+    setAuthSuggestNewTab(false);
     setIsSigningIn(true);
     try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setAuthError('Sign-in was cancelled. Click Continue with Google when you are ready.');
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError('Browser blocked the sign-in popup. Please allow popups for this site and try again.');
-      } else {
-        setAuthError('Could not complete Google sign-in. Please try again.');
+      const credential = await signInWithGooglePopup();
+      if (credential.user) {
+        setFirebaseUser(credential.user);
+        setAuthReady(true);
+        await loadProfileForUser(credential.user);
       }
+    } catch (err) {
+      const mapped = mapFirebaseAuthError(err);
+      setAuthError(mapped.message);
+      setAuthSuggestNewTab(mapped.suggestNewTab);
     } finally {
       setIsSigningIn(false);
     }
@@ -561,11 +569,15 @@ export default function App() {
         isSigningIn={isSigningIn}
         isSubmittingProfile={isSubmittingProfile}
         authError={authError}
+        authSuggestNewTab={authSuggestNewTab}
         profileError={profileError}
         onGoogleSignIn={handleGoogleSignIn}
         onSignOut={handleSignOut}
         onCreateProfile={handleCreateProfile}
-        onClearAuthError={() => setAuthError(null)}
+        onClearAuthError={() => {
+          setAuthError(null);
+          setAuthSuggestNewTab(false);
+        }}
         onClearProfileError={() => setProfileError(null)}
       />
     );

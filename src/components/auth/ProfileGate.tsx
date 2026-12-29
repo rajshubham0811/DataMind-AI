@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BarChart3,
   BrainCircuit,
+  ExternalLink,
   FileText,
   Loader2,
   LogOut,
@@ -25,6 +26,7 @@ interface ProfileGateProps {
   isSigningIn: boolean;
   isSubmittingProfile: boolean;
   authError: string | null;
+  authSuggestNewTab?: boolean;
   profileError: string | null;
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -49,6 +51,7 @@ export const ProfileGate: React.FC<ProfileGateProps> = ({
   isSigningIn,
   isSubmittingProfile,
   authError,
+  authSuggestNewTab = false,
   profileError,
   onGoogleSignIn,
   onSignOut,
@@ -195,11 +198,24 @@ export const ProfileGate: React.FC<ProfileGateProps> = ({
               </div>
 
               {authError && (
-                <ErrorMessage
-                  title="Sign-in failed"
-                  message={authError}
-                  onDismiss={onClearAuthError}
-                />
+                <div className="space-y-2.5">
+                  <ErrorMessage
+                    title="Sign-in failed"
+                    message={authError}
+                    onDismiss={onClearAuthError}
+                  />
+                  {authSuggestNewTab && typeof window !== 'undefined' && (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-medium text-blue-800 transition-colors hover:bg-blue-100"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Open DataMind AI in a new browser tab</span>
+                    </a>
+                  )}
+                </div>
               )}
 
               <button
