@@ -540,3 +540,48 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   defaultExportFormat: 'print',
   persistRecentSession: false,
 };
+
+export interface UserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  roleTitle: string;
+  organization: string;
+  primaryGoal: string;
+  defaultDomainContext: WorkspaceSettings['defaultDomainContext'];
+  missingValueStrategy: WorkspaceSettings['missingValueStrategy'];
+  confidenceThreshold: WorkspaceSettings['confidenceThreshold'];
+  defaultExportFormat: WorkspaceSettings['defaultExportFormat'];
+  photoURL: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface UserProfileInput {
+  displayName: string;
+  roleTitle: string;
+  organization: string;
+  primaryGoal: string;
+  defaultDomainContext: WorkspaceSettings['defaultDomainContext'];
+  missingValueStrategy: WorkspaceSettings['missingValueStrategy'];
+  confidenceThreshold: WorkspaceSettings['confidenceThreshold'];
+  defaultExportFormat: WorkspaceSettings['defaultExportFormat'];
+}
+
+export const PROFILE_CONSTRAINTS = {
+  uidPattern: /^[a-zA-Z0-9_-]+$/,
+  uidMaxLength: 128,
+  emailMinLength: 3,
+  emailMaxLength: 254,
+  displayNameMinLength: 2,
+  displayNameMaxLength: 80,
+  roleTitleMinLength: 2,
+  roleTitleMaxLength: 80,
+  organizationMaxLength: 100,
+  primaryGoalMaxLength: 240,
+  photoUrlMaxLength: 500,
+  domainOptions: ['general', 'finance', 'retail', 'operations', 'healthcare'] as const,
+  missingValueOptions: ['flag-only', 'median-mode', 'drop-sparse'] as const,
+  confidenceOptions: ['0.90', '0.95', '0.99'] as const,
+  exportFormatOptions: ['print', 'markdown', 'json'] as const,
+} as const;

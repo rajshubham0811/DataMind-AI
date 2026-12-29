@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { DatasetRecord, NavSectionId } from '../../types/analytics';
+import type { DatasetRecord, NavSectionId, UserProfile } from '../../types/analytics';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 
@@ -7,6 +7,8 @@ interface AppShellProps {
   activeSection: NavSectionId;
   onSelectSection: (section: NavSectionId) => void;
   activeDataset: DatasetRecord | null;
+  userProfile: UserProfile | null;
+  onSignOut: () => void;
   children: React.ReactNode;
 }
 
@@ -14,6 +16,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   activeSection,
   onSelectSection,
   activeDataset,
+  userProfile,
+  onSignOut,
   children,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -24,6 +28,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         activeSection={activeSection}
         onSelectSection={onSelectSection}
         activeDataset={activeDataset}
+        userProfile={userProfile}
+        onSignOut={onSignOut}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />

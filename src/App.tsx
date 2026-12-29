@@ -1,9 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import { ProfileGate } from './components/auth/ProfileGate';
 import { AppShell } from './components/layout/AppShell';
 import { NAV_ITEMS } from './config/navigation';
+import { auth, googleProvider } from './firebase';
 import { switchDatasetWorksheet } from './services/dataProcessing';
 import { profileDataset } from './services/dataProfiling';
 import { computeEmpiricalStatistics } from './services/statisticalAnalysis';
+import {
+  createUserProfile,
+  getUserProfile,
+  updateUserProfile,
+} from './services/userProfileService';
 import {
   DEFAULT_WORKSPACE_SETTINGS,
   type AnalysisSession,
@@ -13,6 +26,8 @@ import {
   type GeminiMlRecommendationsResult,
   type GeminiStatisticalAnalysisResult,
   type NavSectionId,
+  type UserProfile,
+  type UserProfileInput,
   type WorkspaceSettings,
 } from './types/analytics';
 import { AiRecommendationsView } from './views/AiRecommendationsView';
@@ -60,6 +75,15 @@ function stripDatasetCacheKeys<T>(
 }
 
 export default function App() {
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [isSubmittingProfile, setIsSubmittingProfile] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
   const [activeSection, setActiveSection] = useState<NavSectionId>(() =>
     readSectionFromHash(),
   );
@@ -84,6 +108,43 @@ export default function App() {
   >({});
 
   useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setUserProfile(null);
+        setProfileLoading(false);
+        return;
+      }
+      setProfileLoading(true);
+      setProfileError(null);
+      void getUserProfile(user.uid)
+        .then((profile) => {
+          setUserProfile(profile);
+          if (profile) {
+            setSettings({
+              defaultDomainContext: profile.defaultDomainContext,
+              missingValueStrategy: profile.missingValueStrategy,
+              confidenceThreshold: profile.confidenceThreshold,
+              defaultExportFormat: profile.defaultExportFormat,
+              persistRecentSession: false,
+            });
+          }
+        })
+        .catch(() => {
+          setProfileError(
+            'Unable to load your saved profile right now. Please try again or switch accounts.',
+          );
+        })
+        .finally(() => {
+          setProfileLoading(false);
+        });
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
     const handleHashChange = () => {
       setActiveSection(readSectionFromHash());
     };
@@ -98,6 +159,72 @@ export default function App() {
       // Ignore storage quota errors gracefully
     }
   }, [settings]);
+
+  const handleGoogleSignIn = async () => {
+    setAuthError(null);
+    setIsSigningIn(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('Sign-in was cancelled. Click Continue with Google when you are ready.');
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('Browser blocked the sign-in popup. Please allow popups for this site and try again.');
+      } else {
+        setAuthError('Could not complete Google sign-in. Please try again.');
+      }
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthError(null);
+    setProfileError(null);
+    await signOut(auth);
+    setUserProfile(null);
+    handleClearWorkspace();
+  };
+
+  const handleCreateProfile = async (input: UserProfileInput) => {
+    if (!firebaseUser) return;
+    setProfileError(null);
+    setIsSubmittingProfile(true);
+    try {
+      const created = await createUserProfile(firebaseUser, input);
+      setUserProfile(created);
+      setSettings({
+        defaultDomainContext: created.defaultDomainContext,
+        missingValueStrategy: created.missingValueStrategy,
+        confidenceThreshold: created.confidenceThreshold,
+        defaultExportFormat: created.defaultExportFormat,
+        persistRecentSession: false,
+      });
+      navigateTo('dashboard');
+    } catch (err) {
+      setProfileError(
+        err instanceof Error
+          ? err.message
+          : 'Could not create your profile. Please try again.',
+      );
+    } finally {
+      setIsSubmittingProfile(false);
+    }
+  };
+
+  const handleUpdateProfile = async (input: UserProfileInput) => {
+    if (!userProfile) return;
+    const updated = await updateUserProfile(
+      userProfile.uid,
+      input,
+      userProfile.photoURL,
+    );
+    setUserProfile((prev) => (prev ? { ...prev, ...updated } : prev));
+  };
 
   const navigateTo = (section: NavSectionId) => {
     setActiveSection(section);
@@ -414,7 +541,10 @@ export default function App() {
         return (
           <SettingsView
             settings={settings}
+            userProfile={userProfile}
             onSaveSettings={setSettings}
+            onUpdateProfile={handleUpdateProfile}
+            onSignOut={handleSignOut}
             onClearWorkspace={handleClearWorkspace}
             hasWorkspaceData={datasets.length > 0 || analyses.length > 0}
           />
@@ -422,11 +552,32 @@ export default function App() {
     }
   };
 
+  if (!authReady || !firebaseUser || profileLoading || !userProfile) {
+    return (
+      <ProfileGate
+        authReady={authReady}
+        firebaseUser={firebaseUser}
+        profileLoading={profileLoading}
+        isSigningIn={isSigningIn}
+        isSubmittingProfile={isSubmittingProfile}
+        authError={authError}
+        profileError={profileError}
+        onGoogleSignIn={handleGoogleSignIn}
+        onSignOut={handleSignOut}
+        onCreateProfile={handleCreateProfile}
+        onClearAuthError={() => setAuthError(null)}
+        onClearProfileError={() => setProfileError(null)}
+      />
+    );
+  }
+
   return (
     <AppShell
       activeSection={activeSection}
       onSelectSection={navigateTo}
       activeDataset={activeDataset}
+      userProfile={userProfile}
+      onSignOut={() => void handleSignOut()}
     >
       {renderSection()}
     </AppShell>

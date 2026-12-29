@@ -6,6 +6,7 @@ import {
   FileText,
   LayoutDashboard,
   Lightbulb,
+  LogOut,
   Settings,
   Sigma,
   UploadCloud,
@@ -13,13 +14,15 @@ import {
 } from 'lucide-react';
 import { NAV_GROUPS, NAV_ITEMS } from '../../config/navigation';
 import { formatFileSize } from '../../services/dataProcessing';
-import type { DatasetRecord, NavSectionId } from '../../types/analytics';
+import type { DatasetRecord, NavSectionId, UserProfile } from '../../types/analytics';
 import { BrandLogo } from '../ui/BrandLogo';
 
 interface SidebarProps {
   activeSection: NavSectionId;
   onSelectSection: (section: NavSectionId) => void;
   activeDataset: DatasetRecord | null;
+  userProfile: UserProfile | null;
+  onSignOut: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -39,6 +42,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeSection,
   onSelectSection,
   activeDataset,
+  userProfile,
+  onSignOut,
   mobileOpen,
   onCloseMobile,
 }) => {
@@ -46,6 +51,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onSelectSection(id);
     onCloseMobile();
   };
+
+  const userInitials = userProfile?.displayName
+    ? userProfile.displayName
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('')
+    : 'DM';
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-navy-900 text-slate-200 border-r border-slate-800/80">
@@ -111,7 +124,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </nav>
 
-      <div className="border-t border-slate-800/80 p-4">
+      <div className="space-y-3 border-t border-slate-800/80 p-4">
         {activeDataset ? (
           <button
             type="button"
@@ -137,6 +150,46 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <p className="mt-0.5 text-[11px] text-slate-400">
               Upload a CSV or Excel file to begin profiling.
             </p>
+          </div>
+        )}
+
+        {userProfile && (
+          <div className="flex items-center gap-2.5 rounded-lg border border-slate-800/80 bg-navy-950/60 p-2.5">
+            <button
+              type="button"
+              onClick={() => handleSelect('settings')}
+              className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition-opacity hover:opacity-90"
+            >
+              {userProfile.photoURL ? (
+                <img
+                  src={userProfile.photoURL}
+                  alt={userProfile.displayName}
+                  referrerPolicy="no-referrer"
+                  className="h-8 w-8 shrink-0 rounded-full object-cover"
+                />
+              ) : (
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white">
+                  {userInitials}
+                </span>
+              )}
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-white">
+                  {userProfile.displayName}
+                </p>
+                <p className="truncate text-[11px] text-slate-400">
+                  {userProfile.roleTitle}
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={onSignOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white shrink-0"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
         )}
       </div>

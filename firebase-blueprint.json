@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private analyst profile and workspace preferences owned strictly by a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified account email address from Firebase Authentication (PII)."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "User's full name shown in workspace header and profile."
+        },
+        "roleTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "User's analytical role or academic title."
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Optional organization, team, or university name."
+        },
+        "primaryGoal": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240,
+          "description": "Optional description of the user's primary analytics focus."
+        },
+        "defaultDomainContext": {
+          "type": "string",
+          "enum": ["general", "finance", "retail", "operations", "healthcare"],
+          "description": "Preferred domain context for AI dataset analysis."
+        },
+        "missingValueStrategy": {
+          "type": "string",
+          "enum": ["flag-only", "median-mode", "drop-sparse"],
+          "description": "Preferred default strategy for handling missing values."
+        },
+        "confidenceThreshold": {
+          "type": "string",
+          "enum": ["0.90", "0.95", "0.99"],
+          "description": "Default statistical confidence level."
+        },
+        "defaultExportFormat": {
+          "type": "string",
+          "enum": ["print", "markdown", "json"],
+          "description": "Preferred default format on the Reports view."
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Optional Google profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded at initial profile creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded at latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "roleTitle",
+        "organization",
+        "primaryGoal",
+        "defaultDomainContext",
+        "missingValueStrategy",
+        "confidenceThreshold",
+        "defaultExportFormat",
+        "photoURL",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Stores each authenticated user's private analyst profile and persisted workspace defaults. Strictly restricted to the owner (contains email PII)."
+    }
+  }
+}
